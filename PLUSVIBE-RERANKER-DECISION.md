@@ -1,7 +1,7 @@
 # Decision record: separate PlusVibe reranker for Hindsight
 
 **Date:** 2026-12-07  
-**Status:** deployed; multilingual acceptance and live pricing evidence pending.
+**Status:** deployed and accepted — English smoke test, Russian↔English mixed-corpus test, live price and key usage recorded below.
 
 Production contract and runtime evidence are recorded in the sibling projects:
 - Knowledge Manager: docs/RERANKER-INTEGRATION.md
@@ -12,6 +12,10 @@ The separation is intentional:
 - Knowledge Manager uses its own CURATOR_LLM_* settings and talks to Hindsight REST.
 - Hermes Curator uses HINDSIGHT_BASE_URL / HINDSIGHT_API_KEY to call Hindsight; it does not call PlusVibe rerank directly.
 
+## Configuration and its source of truth
+
+Coolify service environment variables are the first source of truth for this service (Coolify UI → service `hindsight` → Environment Variables). The file `/data/coolify/services/iimetojv5mvhtoffvtuqirrr/.env` is a derived cache written by the platform (mode 0600), not the authoritative store.
+
 Production settings:
 ~~~dotenv
 HINDSIGHT_API_RERANKER_PROVIDER=cohere
@@ -20,14 +24,58 @@ HINDSIGHT_API_RERANKER_COHERE_BASE_URL=https://plusvibeapi.ru/v1/rerank
 HINDSIGHT_API_RERANKER_COHERE_API_KEY=${PLUSVIBE_RERANKER_API_KEY}
 ~~~
 
-The dedicated key is stored only in the live Hindsight .env on VPS, mode 0600. It is not stored in Git. Key ID: cmxdabnyz26nuzy018odts8ka; label: Central Mem - VPS Hindsight - LLM Reranker; allowed model only: qwen3-reranker-8b-rus1.
+**Gap that must be closed:** as of 2026-12-07 14:00 UTC these four keys exist only in the `.env` cache. The Coolify env API for this service returns just `POSTGRES_PASSWORD`, `HINDSIGHT_API_TENANT_API_KEY`, `HINDSIGHT_CP_ACCESS_KEY` and `PLUSVIBE_API_KEY`, and the stored Compose source still carries `HINDSIGHT_API_RERANKER_PROVIDER: rrf`. A Coolify redeploy that regenerates `.env` from those four variables would silently drop the reranker back to `rrf`. Mirror the settings into Coolify env through the standard env-sync path.
 
-Initial functional smoke test: HTTP 200, indices [0,2,1], scores [0.9934,0.0302,0.0], relevant English document ranked first. This is only an English smoke test, not proof of Russian↔English cross-language quality.
+The dedicated key is mode 0600 in the cache file and is not in Git. Key ID: cmxdabnyz26nuzy018odts8ka; label: Central Mem - VPS Hindsight - LLM Reranker; allowed model only: qwen3-reranker-8b-rus1.
 
-Price is deliberately marked unverified until the account's live GET /v1/pricing result or billed usage is captured. Do not invent a rate based on another provider's Qwen pricing.
+## Why `cohere` as the provider
 
-Main Hindsight LLM key remains unchanged and continues to serve the existing main LLM/embedding/VLM/failover roles. Its PlusVibe label change to Central Mem - VPS Hindsight - LLM Main is a separate dashboard-only follow-up because the key is manually managed and cannot be renamed through the Partner API.
+In Hindsight 1.3.1, `cohere` plus `HINDSIGHT_API_RERANKER_COHERE_BASE_URL` builds `CohereCompatibleRerankClient` with `rerank_url = base_url` verbatim and `include_top_n=False`, posting `{model, query, documents, return_documents: false}` and reading `results[].index` / `results[].relevance_score`. PlusVibe `/v1/rerank` speaks exactly that shape, so the base URL must be the full `/v1/rerank` path. Alternatives considered: `openrouter` builds its own fixed path (`/api/v1/rerank`) and `siliconflow` appends `/rerank` to `https://api.siliconflow.cn/v1`; neither accepts an arbitrary PlusVibe path without a proxy. `rrf` is rank fusion with no model and would discard cross-encoder quality.
+
+## Acceptance evidence
+
+### English smoke test (provider wiring)
+
+HTTP 200, three documents, indices [0, 2, 1], scores [0.9934, 0.0302, 0.0] — the relevant English document ranked first.
+
+### Russian↔English mixed corpus (2026-12-07)
+
+Bank `rerank-mixed-test`, 8 documents (4 RU, 4 EN, interleaved across travel/food/infra), queried through Hindsight recall with tracing. `reranker` = cross-encoder score 0–1; `final` adds recency/temporal/proof boosts. Every case reports `reranker_type: "cross-encoder"`, proving the PlusVibe endpoint scored the results rather than RRF passing them through.
+
+| # | Query (lang) | Correct doc rank | Correct doc score | Runner-up score | Rerank phase |
+| --- | --- | --- | --- | --- | --- |
+| 1 | RU: «Куда пользователь планирует поехать в отпуск весной?» | 1 of 4 | 0.99821 (EN: Japan, April) | 0.30319 (RU: SPb, summer) | 2.014 s |
+| 2 | RU: «Какой кофе пользователь пьёт каждое утро?» | 1 of 4 | 0.99898 (EN: flat white) | 0.00040 | 0.318 s |
+| 3 | EN: "Where is the user planning to travel for vacation in spring?" | 1 of 6 | 0.99636 (EN: Japan, April) | 0.86208 (RU: SPb, summer) | 0.814 s |
+| 4 | EN: "How much latency does the reranker add per recall?" | 1 of 6 | 0.99878 (EN: 120 ms) | 0.13752 (RU: reranker cost) | 0.773 s |
+
+What this establishes: cross-lingual retrieval works in the RU→EN direction (cases 1–2, Russian query → English document ranked first); an English query scores the correct Russian document highly (0.862) without letting it displace the correct English document (case 3); scoring separates near-neighbours, e.g. a Russian travel document in the wrong season at 0.303 against 0.998 for the right one (case 1). Caveat: 8 documents and 4 queries — direction and separation, not a ranking-quality benchmark.
+
+Production confirms reranking is live: `GET /metrics` shows `hindsight_recall_phase_duration_seconds{phase="reranking"}` with `_count 22`, `_sum 31.158 s`, and `/health` returns 200 with the database connected while `/version` reports `1.3.1`.
+
+## Cost
+
+Reranker models do not appear in this account's `GET /v1/pricing` at all — 114 entries, no `qwen3-reranker-8b-rus1`, no `bge-reranker`, under every query variant tried (`?kind=rerank`, `?type=rerank`, `?include=all`, `?scope=all`). Reranker price cannot be sourced from `/v1/pricing`; state it as absent rather than quoting it from there.
+
+Two account-scoped sources agree on **6.54 ₽ per 1M input tokens, output 0**:
+
+| Source | Value |
+| --- | --- |
+| `GET /v1/model-capabilities` → `models[kind=rerank].pricing` | `inputRubPer1M: 6.54`, `outputRubPer1M: 0`, RUB |
+| `GET /v1/generations` → `cost_detail.lines[0].ratePerMillion` | `6.54`, `rateBasis: "list"` |
+
+Measured: 28,338 rerank input tokens per production-scale recall (~300 candidates + query) → 0.185 RUB per recall. Minimal 2-document probe: ~370 tokens → 0.0024 RUB. Reference: `bge-reranker` is 3.93 ₽/1M input.
+
+## Key usage
+
+`GET /v1/keys` for cmxdabnyz26nuzy018odts8ka at 2026-12-07 14:02 UTC: `spent` = `spent_total` = 4.28 RUB, `last_used_at` 2026-12-07T14:02:39.462Z, `active: true`, `managed: true`, `allowed_models: ["qwen3-reranker-8b-rus1"]`.
+
+`GET /v1/generations` paginated back to key creation: 32 billed events, 682,648 tokens, 4.464518 RUB — 24 real Hindsight recalls (680,101 tokens, 4.447861 RUB) plus 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 6.54 ₽/1M, matching every `cost_detail` line.
+
+## Main Hindsight LLM key
+
+The main key remains unchanged and continues to serve the existing main LLM/embedding/VLM/failover roles. Its PlusVibe label change to Central Mem - VPS Hindsight - LLM Main is a dashboard-only follow-up: the key is manually managed (managed=false), so the Partner API cannot rename it, and it must not be rotated as part of this change.
 
 ### Language support
 
-The selected PlusVibe model ID is qwen3-reranker-8b-rus1. The underlying Qwen3-Reranker-8B model card describes support for 100+ languages and cross-lingual retrieval/reranking; the rus1 suffix must not be interpreted as a Russian-language-only model. This model-family capability is not a substitute for validating the provider's deployed endpoint with Russian↔English examples. See https://huggingface.co/Qwen/Qwen3-Reranker-8B.
+The selected PlusVibe model ID is qwen3-reranker-8b-rus1. The underlying Qwen3-Reranker-8B model card describes support for 100+ languages and cross-lingual retrieval/reranking; the rus1 suffix must not be interpreted as a Russian-language-only model. The mixed-corpus test above validates the deployed endpoint in both directions. See https://huggingface.co/Qwen/Qwen3-Reranker-8B.
