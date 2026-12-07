@@ -70,7 +70,7 @@ Measured: 28,338 rerank input tokens per production-scale recall (~300 candidate
 
 `GET /v1/keys` for cmxdabnyz26nuzy018odts8ka at 2026-12-07 14:02 UTC: `spent` = `spent_total` = 4.28 RUB, `last_used_at` 2026-12-07T14:02:39.462Z, `active: true`, `managed: true`, `allowed_models: ["qwen3-reranker-8b-rus1"]`.
 
-`GET /v1/generations` paginated back to key creation: 32 billed events, 682,648 tokens, 4.464518 RUB — 24 real Hindsight recalls (680,101 tokens, 4.447861 RUB) plus 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 6.54 ₽/1M, matching every `cost_detail` line.
+`GET /v1/generations` paginated back to key creation (snapshot 14:02 UTC): 32 billed events, 682,648 tokens, 4.464518 RUB — 24 real Hindsight recalls (680,101 tokens, 4.447861 RUB) plus 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 6.54 ₽/1M, matching every `cost_detail` line. The counter keeps moving with production traffic: `spent` reached 4.66 RUB by 14:09 UTC, every event model `qwen3-reranker-8b-rus1`.
 
 ## Main Hindsight LLM key
 
