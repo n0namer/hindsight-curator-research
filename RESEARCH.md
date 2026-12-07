@@ -68,3 +68,8 @@ Hindsight 1.3.1 несовместим. Идеи перенесены легал
 - octocode 19.1.0 (GitHub-анализ, MIT) + gh 2.106.1
 - веб-поиск: brave-free (штатный), Tavily, Firecrawl, Parallel — все живы (проверено 2026-12-06)
 - исполнение: OpenCode v2.4.5 + teamwork v2 (distributed-coding) + сабагенты Hermes (deepseek-v4.1-flash-1017)
+
+
+## PlusVibe reranker follow-up
+
+Production deployment and the separation between Hindsight, Knowledge Manager, and Hermes Curator are documented in [PLUSVIBE-RERANKER-DECISION.md](PLUSVIBE-RERANKER-DECISION.md).
