@@ -27,3 +27,7 @@ Initial functional smoke test: HTTP 200, indices [0,2,1], scores [0.9934,0.0302,
 Price is deliberately marked unverified until the account's live GET /v1/pricing result or billed usage is captured. Do not invent a rate based on another provider's Qwen pricing.
 
 Main Hindsight LLM key remains unchanged and continues to serve the existing main LLM/embedding/VLM/failover roles. Its PlusVibe label change to Central Mem - VPS Hindsight - LLM Main is a separate dashboard-only follow-up because the key is manually managed and cannot be renamed through the Partner API.
+
+### Language support
+
+The selected PlusVibe model ID is qwen3-reranker-8b-rus1. The underlying Qwen3-Reranker-8B model card describes support for 100+ languages and cross-lingual retrieval/reranking; the rus1 suffix must not be interpreted as a Russian-language-only model. This model-family capability is not a substitute for validating the provider's deployed endpoint with Russian↔English examples. See https://huggingface.co/Qwen/Qwen3-Reranker-8B.
