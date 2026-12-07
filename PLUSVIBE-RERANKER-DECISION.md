@@ -55,7 +55,7 @@ Production confirms reranking is live: `GET /metrics` shows `hindsight_recall_ph
 
 ## Cost
 
-Reranker models do not appear in this account's `GET /v1/pricing` at all — 114 entries, no `qwen3-reranker-8b-rus1`, no `bge-reranker`, under every query variant tried (`?kind=rerank`, `?type=rerank`, `?include=all`, `?scope=all`). Reranker price cannot be sourced from `/v1/pricing`; state it as absent rather than quoting it from there.
+Reranker models do not appear in this account's `GET /v1/pricing` at all — 114 entries, re-checked live at 14:20 and 14:37 UTC, no `qwen3-reranker-8b-rus1`, no `bge-reranker`, under every query variant tried (`?kind=rerank`, `?type=rerank`, `?include=all`, `?scope=all`). Reranker price cannot be sourced from `/v1/pricing`; state it as absent rather than quoting it from there.
 
 Two account-scoped sources agree on **6.54 ₽ per 1M input tokens, output 0**:
 
@@ -64,13 +64,13 @@ Two account-scoped sources agree on **6.54 ₽ per 1M input tokens, output 0**:
 | `GET /v1/model-capabilities` → `models[kind=rerank].pricing` | `inputRubPer1M: 6.54`, `outputRubPer1M: 0`, RUB |
 | `GET /v1/generations` → `cost_detail.lines[0].ratePerMillion` | `6.54`, `rateBasis: "list"` |
 
-Measured: 28,338 rerank input tokens per production-scale recall (~300 candidates + query) → 0.185 RUB per recall. Minimal 2-document probe: ~370 tokens → 0.0024 RUB. Reference: `bge-reranker` is 3.93 ₽/1M input.
+Measured over 34 real recalls: 28,421 rerank input tokens per production-scale recall (~300 candidates + query) → 0.1859 RUB per recall. Minimal 2-document probe: ~356 tokens → 0.0023 RUB. Reference: `bge-reranker` is 3.93 ₽/1M input.
 
 ## Key usage
 
-`GET /v1/keys` for cmxdabnyz26nuzy018odts8ka at 2026-12-07 14:02 UTC: `spent` = `spent_total` = 4.28 RUB, `last_used_at` 2026-12-07T14:02:39.462Z, `active: true`, `managed: true`, `allowed_models: ["qwen3-reranker-8b-rus1"]`.
+`GET /v1/keys` for cmxdabnyz26nuzy018odts8ka at 2026-12-07 14:37 UTC: `spent` = `spent_total` = 6.16 RUB, `last_used_at` 2026-12-07T14:36:40.466Z, `active: true`, `managed: true`, `allowed_models: ["qwen3-reranker-8b-rus1"]`.
 
-`GET /v1/generations` paginated back to key creation (snapshot 14:02 UTC): 32 billed events, 682,648 tokens, 4.464518 RUB — 24 real Hindsight recalls (680,101 tokens, 4.447861 RUB) plus 8 minimal probes (2,547 tokens, 0.016657 RUB). Implied rate 6.54 ₽/1M, matching every `cost_detail` line. The counter keeps moving with production traffic: `spent` reached 4.66 RUB by 14:09 UTC, every event model `qwen3-reranker-8b-rus1`.
+`GET /v1/generations` paginated back to key creation (deduplicated by event id; snapshot 14:37 UTC): **41 billed events, 968,794 tokens, 6.335913 RUB** — all `status: completed`, all `qwen3-reranker-8b-rus1`, none free. Of these, 34 are real Hindsight recalls (966,299 tokens, 6.319595 RUB, 28,421 tokens / 0.185874 RUB on average) and 7 are minimal endpoint probes (2,495 tokens, 0.016317 RUB). Implied rate 6.54 ₽/1M, matching every `cost_detail` line. Roughly half the total was spent by this verification run, not by production.
 
 ## Main Hindsight LLM key
 
